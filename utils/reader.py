@@ -1,56 +1,42 @@
-import sys
-import pymupdf
-from docx import Document
-from pandas import read_excel, DataFrame
+from pathlib import Path
 
-from .logger import log
+import pandas as pd
 
 
-def read_text_from_file(path: str) -> str | DataFrame:
-    """
-    Return Plain Text From Either .txt or .docx File.
-    Args:
-        path: Path of file.
-    Returns:
-        str: Plain Text Stripped From .txt or .docx File.
-    """
-    if path.lower().endswith(".docx"):
-        try:
+class ReadError(Exception):
+    """Raised when a file cannot be read."""
+
+
+def read_dataframe(path: str) -> pd.DataFrame:
+    try:
+        return pd.read_excel(path)
+    except Exception as e:
+        raise ReadError(f"Could not read Excel file '{path}': {e}") from e
+
+
+def read_text_from_file(path: str) -> str:
+    """Return plain text from a .txt, .docx, .pdf or .xlsx file (xlsx as CSV)."""
+    suffix = Path(path).suffix.lower()
+    try:
+        if suffix == ".docx":
+            from docx import Document
+
             doc = Document(path)
-            text = []
-            for para in doc.paragraphs:
-                text.append(para.text)
-            return "\n".join(text)
-        except Exception as e:
-            print(f"✘ Error Reading .docx File '{path}': {e}")
-            log(
-                level="error",
-                message=f"✘ Error Reading .docx File '{path}': {e}",
-                exc_info=True,
-            )
-            sys.exit(1)
-    elif path.lower().endswith(".pdf"):
-        with pymupdf.open(path) as f:
-            text = chr(12).join([page.get_text() for page in f])
-        return text
-    elif path.lower().endswith(".xlsx"):
-        try:
-            df = read_excel(path)
-            return df.to_csv(index=False)
-        except Exception as e:
-            print(f"✘ Error Reading .xlsx File '{path}': {e}")
-            log(
-                level="error",
-                message=f"✘ Error Reading .xlsx File '{path}': {e}",
-                exc_info=True,
-            )
-    else:
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                text_contents = f.read()
-                f.close()
-            return text_contents
-        except OSError:
-            print(f"✘ Error Reading File '{path}': {e}")
-            log(level="error", message=f"✘ Error Reading File '{path}': {e}")
-            sys.exit(1)
+            parts = [p.text for p in doc.paragraphs]
+            for table in doc.tables:
+                for row in table.rows:
+                    parts.append("\t".join(c.text for c in row.cells))
+            return "\n".join(parts)
+        if suffix == ".pdf":
+            import pymupdf
+
+            with pymupdf.open(path) as f:
+                return chr(12).join(page.get_text() for page in f)
+        if suffix == ".xlsx":
+            return read_dataframe(path).to_csv(index=False)
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except ReadError:
+        raise
+    except Exception as e:
+        raise ReadError(f"Could not read '{path}': {e}") from e

@@ -1,88 +1,56 @@
+import argparse
 import os
 import sys
 import time
-import argparse
 
-from utils.hash import simple_hash, chunk_hash
-from utils.logger import log
-from utils.comparison import *
+from utils.comparison import compare_docs
+from utils.hash import file_hash
+from utils.logger import log, setup_logging
+from utils.reader import ReadError
 
 
-def main(argv: list[str]) -> None:
-    """
-    Main Function
-    Args:
-        argv list[str]: User Arguments When Launching Program.
-    """
-    DOC_1 = None
-    DOC_2 = None
-    OUTPUT_FILE = None
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="compare",
+        description="Compare two documents (.txt, .pdf, .xlsx, .docx) for equality, "
+        "line-level differences and word-level similarity.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("-f", "--file", nargs=2, required=True,
+                        metavar=("FIRST", "SECOND"), help="paths of the two files")
+    parser.add_argument("-o", "--output", default="output.txt", help="report path")
+    return parser
 
-    try:
-        parser = argparse.ArgumentParser(
-            prog="compare",
-            description="""A Python script to compare two documents
-            (.txt, .pdf, .xlsx, or .docx) for equality, line-level differences, 
-            and word-level similarity.""",
-            formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        )
-        parser.add_argument(
-            "-f",
-            "--file",
-            type=str,
-            nargs=2,
-            help="<path_to_first_file> <path_to_second_file>",
-        )
-        parser.add_argument(
-            "-o",
-            "--output",
-            type=str,
-            help="<path_to_output_file>",
-            default="output.txt",
-        )
-        args = parser.parse_args()
-        DOC_1, DOC_2 = args.file[0], args.file[1]
-        OUTPUT_FILE = args.output
 
-    except argparse.ArgumentError and TypeError:
-        parser.print_help()
-        sys.exit(2)
+def main(argv: list[str] | None = None) -> int:
+    start = time.time()
+    setup_logging()
+    log("info", "Starting program.")
+    args = build_parser().parse_args(argv)
+    doc_1, doc_2 = args.file
 
-    if not os.path.exists(DOC_1) or not os.path.exists(DOC_2):
-        print("✘ One or Both File Paths Do Not Exist.")
-        log(
-            level="error",
-            message="✘ One or Both File Paths Do Not Exist.",
-            exc_info=True,
-        )
-        sys.exit(2)
-
-    if not DOC_1 or not DOC_2:
-        print("✘ One or Both File Paths Do Not Exist.")
-        sys.exit(2)
+    for path in (doc_1, doc_2):
+        if not os.path.isfile(path):
+            print(f"Error: file not found: {path}")
+            log("error", f"File not found: {path}")
+            return 2
 
     try:
-        hashed_doc_1, hashed_doc_2 = chunk_hash(DOC_1), chunk_hash(DOC_2)
-    except Exception as e:
-        log(
-            level="error",
-            message=f"✘ Could Not Chunk Hash {DOC_1}, {DOC_2}",
-            exc_info=True,
-        )
-        log(
-            level="info",
-            message=f"Attempting Simple Hash for {DOC_1}, {DOC_2}",
-        )
-        hashed_doc_1, hashed_doc_2 = simple_hash(DOC_1), simple_hash(DOC_2)
+        if file_hash(doc_1) == file_hash(doc_2):
+            print(f"{doc_1} and {doc_2} are byte-identical.")
+            log("info", f"{doc_1} and {doc_2} are byte-identical.")
+            return 0
+        compare_docs(doc_1, doc_2, args.output)
+    except (ReadError, OSError) as e:
+        print(f"Error: {e}")
+        log("error", str(e), exc_info=True)
+        return 1
 
-    if not compare_hash(hashed_doc_1, hashed_doc_2, DOC_1, DOC_2):
-        compare_docs(DOC_1, DOC_2, OUTPUT_FILE)
-        time_taken = round(time.time() - start_time, 2)
-        print(f"Time Taken: {time_taken}s")
-        log(level="info", message=f"Time Taken: {time_taken}s")
+    elapsed = round(time.time() - start, 2)
+    print(f"Time taken: {elapsed}s")
+    log("info", f"Time taken: {elapsed}s")
+    return 0
 
 
 if __name__ == "__main__":
-    start_time = time.time()
-    log(level="info", message="Starting Program...")
-    main(sys.argv[1:])
+    sys.exit(main())

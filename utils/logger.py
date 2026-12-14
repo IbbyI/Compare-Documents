@@ -1,26 +1,19 @@
 import logging
 
-FORMAT = "%(asctime)s %(message)s"
-logging.basicConfig(
-    format=FORMAT, filename="compare.log", filemode="a", level=logging.INFO
-)
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("compare")
+
+
+def setup_logging(path: str = "compare.log") -> None:
+    """Configure file logging once, from the entry point."""
+    logging.basicConfig(
+        format="%(asctime)s %(levelname)s %(message)s",
+        filename=path,
+        filemode="a",
+        level=logging.INFO,
+    )
 
 
 def log(level: str, message: str, exc_info: bool = False) -> None:
-    """
-    Sets the Logger and Writes Logs to File.
-    Args:
-        level (str): Log Level to File.
-        message (str): Log Message to Write to File.
-        exc_info (bool): Exception Info to Write to File, False by Default.
-    """
-    log_levels = {
-        "info": logger.info,
-        "warning": logger.warning,
-        "error": logger.error,
-    }
-    level = level.lower()
-
-    write_log = log_levels.get(level, logger.info)
-    write_log(message, exc_info=exc_info)
+    """Write a message to the log at the given level (info, warning, error)."""
+    fn = getattr(logger, level.lower(), logger.info)
+    fn(message, exc_info=exc_info)
