@@ -1,10 +1,14 @@
 .vscode/
+.venv/
 env/
-tests/__pycache__
+__pycache__/
+*.pyc
+.pytest_cache/
 .~lock*
 *.docx
-*.log
 *.pdf
 *.xlsx
+*.log
+*.txt
 output.txt
-utils/__pycache__
+diff.html
